@@ -1,0 +1,201 @@
+<?php
+require_once("../../config/conexionserver.php");
+if(isset($_SESSION["usu_usuario"])){
+
+	if(isset($_POST["db"])){
+		$_SESSION['db'] = $_POST['db'];
+		$cone = isset($_SESSION['db']) ? $_SESSION['db'] : '';	
+	}else{
+		$cone = "planta";
+	}
+?>
+  <!DOCTYPE html>
+  <html>
+  <?php require_once("../MainHead/head.php"); ?>
+  <title>Cervalle::Promedio Fecha/Vend/Prod</title>
+  </head>
+
+  <body class="with-side-menu">
+
+    <?php require_once("../MainHeader/header.php"); ?>
+
+    <div class="mobile-menu-left-overlay"></div>
+
+    <?php require_once("../MainNav/nav.php"); ?>
+
+    <!-- Contenido -->
+    <div class="page-content">
+      	<div class="container-fluid">
+			<header class="section-header">
+			<div class="tbl">
+				<div class="tbl-row">
+				<div class="tbl-cell">
+					<h3>Promedio Fecha/Vend/Prod</h3>
+					<div id="lblestado"></div>
+					<ol class="breadcrumb breadcrumb-simple">
+					<li><a href="#">Home</a></li>
+					<li class="active">Promedio Fecha/Vend/Prod</li>
+					</ol>
+				</div>
+				</div>
+			</div>
+			</header>
+        
+        	<div class="box-typical box-typical-padding">
+			<form method="post">
+				
+				<div class="row">
+					<div class="col-lg-4">
+						<label for="bd">BD</label>
+						<select class="form-control" name="db">					  
+							<option value="planta" <?php if($cone == 'planta'){ echo 'selected'; } ?>>Planta Acopi</option>
+							<option value="planta_frigopork" <?php if($cone== 'planta_frigopork'){ echo 'selected'; } ?> >Planta Frigopork</option>							
+						</select>
+					</div>				
+				</div>
+				<br/>
+
+    			<div class="row">
+					
+					<div class="col-lg-2">
+						<fieldset class="form-group">
+							<label class="form-label semibold" for="exampleInput">Id Producto</label>
+							<input type="text" class="form-control" name="producto" id="producto"/>
+						</fieldset>
+					</div>
+
+					<div class="col-lg-4">
+						<fieldset class="form-group">
+							<label class="form-label semibold" for="exampleInput">Vendedor</label>
+							<select class="form-control" name="vendedor" id="vendedor"></select>
+						</fieldset>
+					</div>
+
+					<!--<div class="col-lg-3">
+						<fieldset class="form-group">
+							<label class="form-label semibold" for="exampleInput">Vendedor</label>
+							<input type="text" class="form-control" name="vendedor" id="vendedor"/>
+						</fieldset>
+					</div>-->
+
+					<div class="col-lg-3">
+						<label class="form-label semibold">Fecha Inicio</label>
+						<input type="date" class="form-control" name="fecha1">
+					</div>
+
+					<div class="col-lg-3">
+						<label class="form-label semibold">Fecha Fin</label>
+						<input type="date" class="form-control" name="fecha2" >
+					</div>
+
+				</div>
+				<br/>
+				
+				<div class="row">
+					<div class="col-lg-4">
+						<button type="submit" class="btn btn-primary" name="generar_reporte">Consultar</button>
+					</div>
+				</div>
+				
+				</form>
+				<br/>
+	
+				<div class="table-responsive">
+			<table class="table" id="dataTable" style="font-size: 13px;">
+
+				<thead class="thead-dark">
+					<tr>
+						<th>Vendedor</th>
+						<th>IdProd</th>
+						<th>Producto</th>
+						<th>Cant Fact</th>
+						<th>Cant Afect</th>
+						<th>Cant Recibida</th>
+						<th>%Merma</th>
+					</tr>
+				</thead>
+
+				<tbody>
+
+				<?php
+					require_once("../../config/conexion.php");						
+					$sql="SELECT d.IdVendedor, v.Vendedor, dt.nvd_producto_id, p.Producto, SUM(dt.nvd_cantidad_facturada) AS cantidad_facturada, 
+					SUM(dt.nvd_cantidad_afectada) AS cantidad_afectada, SUM(dt.nvd_cantidad_recibir) AS cantidad_recibida 
+					FROM fmv_documento fd, fmv_documentotmp dt, Documentos d, TblProducto p, TblVendedor v 
+					WHERE fd.tipo = d.tipo AND fd.fac_id = d.Numero_documento 
+					AND dt.nvd_producto_id = p.IdProducto AND fd.consecutivo = dt.consecutivo 
+					AND dt.tnv_id = '105' AND v.Idvendedor = d.IdVendedor 
+					AND dt.estado = 'APROBADO' ";
+
+					if(isset($_POST["producto"]) && !empty($_POST["producto"])){
+						$sql .= "
+						AND dt.nvd_producto_id = '".$_POST["producto"]."'";
+					}
+
+					
+					if(isset($_POST['fecha1'], $_POST['fecha2']) && !empty($_POST['fecha1']) && !empty($_POST['fecha2'])){
+						$fecha1 = date('Y-m-d', strtotime($_POST['fecha1']));
+						$fecha2 = date('Y-m-d', strtotime($_POST['fecha2']));
+						$sql .= "
+						AND CONVERT(date, dt.nvd_fecha_creacion) BETWEEN '$fecha1' AND '$fecha2' ";
+					}
+
+					if(isset($_POST["vendedor"]) && !empty($_POST["vendedor"])){
+						$sql .= "
+						AND d.IdVendedor ='".$_POST["vendedor"]."' ";
+					}
+
+					/*if(isset($_POST["vendedor"]) && !empty($_POST["vendedor"])){
+						$sql .= "
+						AND v.Vendedor like '%".$_POST["vendedor"]."%' ";
+					}*/
+
+					$sql.=" GROUP BY d.IdVendedor, v.Vendedor, dt.nvd_producto_id, p.Producto
+							ORDER BY p.Producto";
+							//echo $sql;
+					$params = array();
+					$options =  array( "Scrollable" => SQLSRV_CURSOR_KEYSET );
+					$stmt = sqlsrv_query( $con, $sql, $params, $options );					
+
+					$row_count = sqlsrv_num_rows( $stmt );
+					if($row_count == 0){
+						echo '<tr><td colspan="8">No hay datos.</td></tr>';
+					}else{						
+					
+						while($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)){
+
+							echo'<tr>
+									<td>'.$row['Vendedor'].'</td>
+									<td>'.$row['nvd_producto_id'].'</td>								
+									<td>'.$row['Producto'].'</td>
+									<td>'.number_format($row['cantidad_facturada'],2).'</td>
+									<td>'.number_format($row['cantidad_afectada'],2).'</td>
+									<td>'.number_format($row['cantidad_recibida'],2).'</td>
+									<td>'.round(($row["cantidad_afectada"]/$row["cantidad_facturada"])*100,2).'</td>										
+								</tr>';
+						}
+					}
+					
+					sqlsrv_close($con); 
+				?>
+				</tbody>
+			</table>
+	 </div>
+
+			</div>	
+        </div>
+    </div>
+
+    <?php require_once("../MainJs/js.php"); ?>
+
+	<script src="https://unpkg.com/xlsx/dist/xlsx.core.min.js"></script>
+	<script type="text/javascript" src="reporte.js?v=3"></script>
+
+  </body>
+
+  </html>
+<?php
+} else {
+	header("Location:../../index.php");
+}
+?>
